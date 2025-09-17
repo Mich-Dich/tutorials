@@ -1,0 +1,219 @@
+project_data:
+  name: Dynamic String
+  description: 
+  sections:
+  - title: Intro
+    collapsed: false
+    input_fields:
+    - content: Welcome!...... In this video I'm going to take you through the design and implementation of my own dynamic string type in C.$This isn't a beginner's C tutorial, we'll focus on the functionality, the API, and the design decisions that make it work.$You'll see how the data types and functions fit together, why certain return values and types were chosen, and how I test everything.
+      ID: 12510704070909306120
+  - title: Setup Basics
+    collapsed: true
+    input_fields:
+    - content: Before we dive into the library itself, I like to quickly make sure my environment’s behaving. $A simple Hello World does the job — Compile, Run, Done.
+      ID: 11074538756770473
+    - content: Now let’s look at the types we’ll rely on throughout the code. These short aliases are mostly self-explanatory. $They give me fixed-width integers and floating-point types, which keeps the code portable and consistent across platforms
+      ID: 9740703090351390763
+    - content: The more interesting part is the error macros at the bottom. They wrap existing errno values into a custom naming scheme. $This way I get clearer, less cryptic error codes in my API, and I can add detailed explanations or introduce finer-grained definitions later without breaking the interface. $errno by itself can be pretty vague, so wrapping it gives me both consistency and room to grow.
+      ID: 14688877366925480878
+    - content: Now let's move on to the heart of the library: the dynamic string type.$This header starts with a few standard includes and my own data_types.h so we can use the fixed-width types we just defined. Nothing exotic here.
+      ID: 10242441737451083216
+    - content: Here's the actual string structure.$The data pointer, points to the dynamically allocated buffer where the string characters lie.
+      ID: 14701320487343664744
+    - content: "size_t len" tracks the current length of the string, that's the number of characters, not counting the null terminator. $This makes operations like append or slice much faster because we don't have to call strlen every time.
+      ID: 2905317149466386657
+    - content: "size_t cap" stores the total allocated capacity of the buffer. It's usually larger than len, which allows us to grow the string without reallocating on every single append.
+      ID: 11259885925066610892
+    - content: And finally, "u32 magic" is a small but important detail: it's a magic number we assign at initialization. $When we later pass around a dyn_str pointer, we can quickly check that it was actually initialized by our API and we dont have a struct with leftover garbage memory. $That's a cheap guardrail often used in plain C.
+      ID: 10947775959118584630
+  - title: Lifetime func def
+    collapsed: true
+    input_fields:
+    - content: With the struct defined, the next piece of the API is the lifetime functions, everything you need to create, reset and free a dynamic string.
+      ID: 17661890033184425348
+    - content: There are several initialization functions because not every use case is the same.$ds_init sets up an empty string with a default capacity, quick and easy.
+      ID: 7096507421668955542
+    - content: ds_init_s lets you specify the initial size yourself if you know roughly how much space you'll need. That can save reallocations for large strings.
+      ID: 10756815817628280321
+    - content: ds_from_c_str takes an existing C-string and initializes the dynamic string from it, automatically allocating enough memory to hold the content.
+      ID: 18275949375807888715
+    - content: And ds_from_file goes a step further: it reads an entire file into the buffer. $All four calls follow the same pattern and the same return codes, so the API stays predictable.
+      ID: 948199339837201483
+    - content: To clean up, ds_free releases the memory and resets the struct to an uninitialized state.
+      ID: 12766424891664106456
+    - content: If you only want to reuse the buffer without freeing it, ds_clear does just that, it resets the length to zero but keeps the capacity, which is useful for repeated builds.
+      ID: 78946109357427976
+    - content: All of these functions return an i32 status code instead of, say, a pointer. $That's deliberate: it gives you a consistent way to check success or failure with the error macros we defined earlier, and avoids mixing allocation logic with return values.$Together these functions define the lifetime of a dyn_str object: initialize in one of several ways, operate on it, and then either clear or free it. 
+      ID: 4154359419532326180
+  - title: Lifetime func impl.
+    collapsed: true
+    input_fields:
+    - content: Inside the implementation file we pull in the standard headers plus our own definitions. $I define a MAGIC constant here, this is the value we'll store in the struct's magic field so we can later verify that a dyn_str has actually been initialized by our API
+      ID: 9642477556524923203
+    - content: ds_init is the simplest initializer. The first thing it does is check if this string is already initialized by comparing the magic number. If so, it returns ALREADY_INITIALIZED$Otherwise it allocates a default capacity, 4096 bytes here, and sets up an empty string with a null terminator, zero length, and the magic number. $The return value SUCCESS signals everything went fine......
+      ID: 7455728980665007233
+    - content: ds_init_s is the same idea but lets the caller specify an initial size. I even add a small buffer on top to cut down on reallocations during growth. $Everything else is the same: allocate, zero length, null terminate, set magic, return success or an error code.
+      ID: 8176323392425201345
+    - content: ds_from_c_str starts from an existing C-string. It checks for an existing initialization and for a null text pointer. $It then allocates enough capacity for the incoming data by calling ds_init_s internally, and finally appends the content using a yet to be defined append function.$The append functions will be defined shortly but I use it already as this keeps the API consistent and avoids duplicating code.
+      ID: 8618308049715874206
+    - content: And finally, ds_from_file does the same but with a file handle. It figures out the file size, allocates enough capacity in one shot, and reads the entire file directly into the buffer.$If anything goes wrong, it cleans up and returns an appropriate error code.
+      ID: 16005529742067014778
+    - content: Almost every following function in this library needs to check whether the string is actually valid and initialized before doing anything. $Instead of rewriting the same checks everywhere, I'm going to create a single macro for it.
+      ID: 4864743356739406616
+    - content: This VALIDATE macro does three main things: $it checks that the pointer itself isn't null,$it verifies our magic number,$and it makes sure the buffer and capacity look sane.$$If any of those checks fail, it immediately returns an error code.$Using a macro here keeps the implementation of each function short and consistent, and if I ever want to change the validation rules, I only have to do it in one place.
+      ID: 12421254920438890756
+    - content: With VALIDATE in place, the ds_free function becomes simple: $free the buffer, reset the fields to zero and clear the magic number so the struct goes back to an uninitialized state. Return SUCCESS to signal everything's fine
+      ID: 12195787469335845338
+    - content: ds_clear uses the same validation but doesn't free memory. $It just resets the length to zero and writes a null terminator. $That lets you reuse the same buffer for repeated operations without paying for new allocations each time.
+      ID: 15321951127006730581
+    - content: With initialization, freeing, and clearing handled, we’ve defined the full lifetime cycle of a dynamic string. From here, the other API functions can build on this solid base.
+      ID: 10122607412531402221
+  - title: Basic Operations
+    collapsed: true
+    input_fields:
+    - content: With lifetime management done, the next step is basic string operations, appending and removing content.$All functions follow the same design: $- they take a pointer to the string as the first argument, $- they validate that it's usable, $- and they return an integer status code. $That consistency makes the API predictable.
+      ID: 389361568078216260
+    - content: ds_append_str takes a null-terminated C-string and adds it to the end. This is the workhorse for combining strings in the library
+      ID: 10274768745631356878
+    - content: For single characters, there's ds_append_char. $It's lighter than wrapping a character into a one-character C-string, and more efficient if you're building strings character by character
+      ID: 13734327333097783044
+    - content: ds_append_fmt is a convenience function. It works like printf, letting you format into the dynamic string directly. $It's especially useful for building structured text or logs without juggling temporary buffers
+      ID: 10722097571821202606
+    - content: On the other side, we have functions that modify existing content.$ds_remove_range deletes a slice of the string, given a start position and length. $That lets you surgically remove part of a string without rebuilding it from scratch.
+      ID: 11752631762600220834
+    - content: And ds_insert_str does the opposite, it inserts a C-string at a specific position, shifting the rest of the content as needed. $That's handy for building or editing text dynamically
+      ID: 16575064052982546324
+    - content: All of these functions start with VALIDATE; to make sure we’re operating on a properly initialized string, I won't keep repeating that part.
+      ID: 11380165613920397232
+    - content: In ds_append_str I get the length of the text, and call a helper ds_ensure to make sure there's enough capacity left in the buffer. $You'll see that function later. $Once the space is guaranteed, it's just a memcpy into the right offset, bump the length, add a null terminator, and return success. $No surprises, but very fast.
+      ID: 15291486861062788998
+    - content: ds_append_char is the same idea but for a single character. It still calls ds_ensure with a size of one, writes the character directly, updates the length and terminator.
+      ID: 13767052924325336687
+    - content: ds_append_fmt is a little more involved. I'm using vsnprintf to do a two-pass size calculation.$First I copy the va_list and call vsnprintf with a null buffer to find out exactly how many bytes the formatted output would take. If that comes back negative, it's a format error.$If the size is positive, I again call ds_ensure to make sure we have that much space, and then do the real vsnprintf directly into our buffer at the current end. $Finally I bump the length by the number of bytes written. This approach avoids allocating a temporary buffer and keeps everything in one place.
+      ID: 1582903120755498333
+    - content: For ds_remove_range, I just check that the range is valid, and then use memmove to shift everything after the removed slice down over it, including the null terminator. $memmove handles overlapping regions safely, so it’s perfect here.
+      ID: 2415828254966800951
+    - content: And ds_insert_str is the inverse. $After validation and capacity checks, I use memmove to push the existing content up to make room, then memcpy the new string into the gap, and adjust the length.$By building on VALIDATE and ds_ensure, all these operations stay short and consistent. $You don't see manual reallocations sprinkled everywhere, the helper functions and macros take care of it
+      ID: 5705677669833243841
+  - title: Read only 0
+    collapsed: true
+    input_fields:
+    - content: ......With appending and removal done, the next piece is reed-only operations, comparing and searching.$For comparisons I keep it simple: ds_compare compares two dynamic strings, $and ds_compare_cstr compares a dynamic string to a plain C-string. Both return zero when equal, $negative if the first is less, and positive if the first is greater, just like strcmp. That makes them drop-in intuitive for anyone used to C's standard library.
+      ID: 728624712934720193
+    - content: For searches I split things by what you're looking for.$ds_find_char scans forward from a starting position for the first occurrence of a character, $returning its index or -1 if not found. That starting position parameter lets you skip over a section without slicing or creating temporaries.
+      ID: 3552363230137071346
+    - content: ds_find_str is the same pattern for substrings, built on strstr.
+      ID: 1860544488375080412
+    - content: Then I have ds_find_last_char and ds_find_last_str, which search backwards for the last occurrence. $The substring version explicitly checks lengths and runs a backwards loop with strncmp so it's predictable and safe even when the substring is longer than the source.
+      ID: 16402442060355083524
+    - content: Here's the implementation of the compare and search functions.
+      ID: 6884088502007491532
+    - content: The compare functions are deliberately thin wrappers over strcmp. $Inside ds_compare I validate both strings and just call strcmp on their internal buffers. $Same for ds_compare_cstr, except I also check for a null pointer on the C-string. $This keeps performance high and behavior identical to the C standard library, so users already know what to expect from the return values.
+      ID: 10288139510888335277
+    - content: The search functions are a little more interesting. For ds_find_char I call memchr starting at the offset you pass in. $That avoids re-implementing a scan and lets me search only the remaining slice of the string. $If nothing's found, I return -1, that's why these return s-size_t instead of an unsigned size type.
+      ID: 12167558931487981009
+    - content: ds_find_str uses strstr in exactly the same way for substrings, again starting at the given offset.
+      ID: 7207736285980545530
+    - content: The two, last occurrence, functions don't have a standard library helper, so I explicitly loop backwards. $ds_find_last_char just scans from the end toward zero until it finds a match.
+      ID: 4228235493027919788
+    - content: ds_find_last_str is the most manual: $I pre-compute the substring length, $bail out early if it's zero or longer than the main string, $and then slide backwards one position at a time using strncmp to check for a match. $It's not as fast as a dedicated search algorithm but it's predictable, safe and easy to understand.
+      ID: 9908633428849142061
+  - title: Sub-str & transform
+    collapsed: true
+    input_fields:
+    - content: Next up are the substring and transformation functions.$The two substring functions exist because in practice you often need to extract part of a string into a brand-new dynamic string. $ds_substring gives you full control — you specify both a start index and a length, and it fills a dyn_str you pass in. $That way you decide where that new string lives and how you manage its lifetime.
+      ID: 14502366531875148170
+    - content: ds_substring_from is just a convenience wrapper for the common case of "from here to the end". $It keeps the API readable and prevents you from having to compute the length yourself every time. $Both functions return an error code instead of a pointer, which keeps error handling consistent with the rest of the library.
+      ID: 6132462536035982051
+    - content: Then we have the transformation functions, these all modify the string in place. $ds_to_lowercase and ds_to_uppercase do exactly what you expect but only for ASCII letters. $This makes them fast and predictable without pulling in locale-specific behavior.
+      ID: 7799834938136527009
+    - content: And ds_reverse is another in-place operation, swapping characters from both ends until the string is reversed. $Having these as dedicated functions means you don't have to copy data around manually or worry about temporary buffers; $you just call them and get the effect directly on your dynamic string.
+      ID: 7976326221290462709
+    - content: Now that we've defined the prototypes, let's implement them.$Starting with ds_substring: after the usual validation we clamp the requested length so we don't read past the end of the source string. $Then we initialize the result dynamic string with exactly enough capacity using ds_init_s. This is important, we're returning a new independent string here, $not just a view into the original. Finally we copy the requested slice and set the null terminator. $That guarantees the caller can free or modify the substring without touching the source.
+      ID: 17846273667534247800
+    - content: ds_substring_from is just a thin wrapper. $It computes the remaining length from the starting position and calls ds_substring. $This keeps all the allocation and copy logic in one place, which means less code to maintain and fewer bugs.
+      ID: 3334976767318942251
+    - content: ..... The transformation functions work in place. $In ds_to_lowercase and ds_to_uppercase I'm deliberately not using to-lower or to-upper from <ctype dot H>, those are locale dependent and often slower. $Here I'm just checking the ASCII ranges and adjusting the character code. $That keeps behavior predictable and fast for typical text.
+      ID: 11455255136844777504
+    - content: ds_reverse uses the standard in-place swap trick. $It loops from both ends toward the center, swapping characters until the string is reversed. $This is O of n time, zero allocations, and it's immediately obvious what's happening when you debug.
+      ID: 14444413484280749631
+  - title: trim/replace
+    collapsed: true
+    input_fields:
+    - content: Next up I'm adding trimming and replacement functionss.$The three trim functions are a common pattern you see in string libraries... $ds_trim handles both ends at once, which is the usual case, but I split it into ds_trim_start and ds_trim_end as well. $That lets me chain or mix operations without extra copying, for example trimming just the start when parsing input lines. $This is why all three share the same signature and return codes; they're predictable and composable.
+      ID: 1333252098567469642
+    - content: The replacement API mirrors that thinking. $ds_replace handles the common case: replacing every occurrence of a substring with another substring. $But sometimes you only want to surgically replace a known range — that’s what ds_replace_range is for. $It works directly with positions and lengths so you can control exactly which part is affected. $And finally, ds_replace_char is the simplest and fastest path for single-character substitutions, which are very common when sanitizing text.
+      ID: 12483708720617167195
+    - content: Let's implement them.$The main ds_trim is just a convenience wrapper: $it calls ds_trim_start first, then ds_trim_end. $That way I don't duplicate trimming logic in two places and the user still gets a one-call option.
+      ID: 4800465064809674820
+    - content: Inside ds_trim_start I count how many whitespace characters we have at the beginning. $Once I know the count, I shift the remaining content down with memmove. $That's important, memmove safely handles overlapping regions, unlike memcpy. $Then I just adjust the string’s length.
+      ID: 12684737497733868283
+    - content: ds_trim_end works in reverse. $It walks backward from the end, counting trailing whitespace, then shortens len and re-null-terminates the buffer. $No extra allocation, no copying unless necessary.
+      ID: 4832923827611169971
+    - content: For ds_replace the logic is a bit more involved. $Instead of trying to modify in place, which would be messy if the replacement text is longer or shorter than the match, $I build a brand-new dynamic string piece by piece. I append the text before each match, then the replacement, $and keep going until there are no more matches. At the end, I swap the old content with the new one. $This approach is more expensive but clean and avoids subtle off-by-one errors.
+      ID: 14996624814749667075
+    - content: ds_replace_range is the more surgical version of replace. $Instead of working with substring matches, it works with exact positions and lengths. $The first thing it does is validate the input and clamp the removal length, so even if you ask to remove more than what's left in the string, $it won't step out of bounds.$Then comes the tricky part: making sure we have enough room for the replacement. $Since the new string might be longer than what we're removing, $I calculate the new total length, and if the current capacity isn't large enough, I grow the buffer. $The growth strategy here as well is to keep doubling until it fits, which keeps reallocations relatively rare and efficient. $Using realloc also has the advantage that it can reuse the same block if possible, but still gives us a bigger buffer when needed.$Once the buffer is big enough, I deal with the tail. If the new string is longer or shorter than the old one, the tail has to be shifted to its new position. $After making space, I copy the replacement directly into position, update the length, and the operation is done.
+      ID: 16004142050420583587
+    - content: Finally, ds_replace_char is the simplest. It's just a single loop scanning for the old character and swapping it for the new one in place. $Fast, predictable, and doesn't allocate.
+      ID: 5582737680272468384
+  - title: last util
+    collapsed: true
+    input_fields:
+    - content: We’re now at the last section of the dynamic string API, the conversion and utility functions. $Most of these are small helpers, but they round out the library and make it much nicer to use.$The two conversion functions, ds_to_int and ds_to_double, are for when you need to treat the contents of a dynamic string as a number. $They take a pointer to store the converted value and return an error code if parsing fails. $This is more explicit and safer than just returning the number directly, because it forces you to handle error cases like invalid text or overflow.
+      ID: 17493186330743662481
+    - content: The utility functions are mostly about inspection. ds_starts_with, ds_ends_with, and ds_contains cover the common patterns of checking prefixes, $suffixes, or the existence of a substring. $They all return simple booleans so you can use them inline without clutter.
+      ID: 10680991491583341621
+    - content: ds_char_at is a low-level accessor. $It gives you the character at a position and gracefully returns a null character if you’re out of bounds. $It's small but important when writing parsers or scanners.
+      ID: 7576611237703988475
+    - content: One of the more interesting helpers is ds_iterate_lines. Instead of returning a list or splitting the string, which would mean allocating lots of new memory, $this function takes a callback. $It walks through each line and calls your function with a pointer and length. $That keeps iteration zero-copy and efficient, and you can stop early just by returning false from your callback.
+      ID: 4901038769501759182
+    - content: Finally there's ds_ensure. This one underpins all the appending and insertion functions. $It guarantees there's enough capacity for extra data, growing the buffer if needed, but without touching the actual string content. $Exposing it as part of the API lets power users pre-grow their buffers and avoid repeated allocations during heavy use.
+      ID: 17006915303918790607
+    - content: Together these helpers make the dynamic string more than just a growable buffer, they make it a small, focused toolkit for string-heavy work.
+      ID: 6389766524913856678
+    - content: Let's look at the conversion functions first.$ds_to_int wraps str to I to convert the string to a signed integer. $I keep an end-pointer so I can detect if no characters were converted at all. $After parsing I also check the result against int min and int max so we can return a range error instead of overflowing. $Finally, the cast to int happens only after those checks.
+      ID: 8533578475599432130
+    - content: ds_to_double is the same idea but for floating point numbers using strtod. $Again we check the endptr so we can tell the caller if the string didn't contain a valid number.
+      ID: 5550699812989125838
+    - content: The next group is small utilities.$ds_starts_with and ds_ends_with both compute the prefix or suffix length up front, $bail out early if it's longer than the string, and then do a single strncmp to compare just that region.
+      ID: 9527336613840820991
+    - content: ds_contains is even simpler, it just calls strstr to see if the substring exists anywhere.
+      ID: 1554948112520389298
+    - content: ds_char_at is a safe index accessor: if you go out of bounds it gives you a null-terminator instead of reading invalid memory.
+      ID: 273987247335889250
+    - content: ds_ensure is a helper for making sure there's enough capacity before appending. $It calculates the total size needed including the null terminator, doubles the capacity until it's big enough, and then does a realloc. $This pattern avoids repeated small allocations and keeps the buffer contiguous.
+      ID: 10714854366253285668
+    - content: And finally, ds_iterate_lines is a lightweight way to process a multi-line string without copying anything. $It walks through the buffer, uses memchr to find the next newline, and calls back into your function with a pointer and a length for each line. $If your callback returns false the iteration stops early. This is an efficient, zero-allocation way to scan line by line.
+      ID: 2603519200327362903
+  - title: Test
+    collapsed: true
+    input_fields:
+    - content: Now that the library is fully implemented, I'll set up a simple test harness using two counters for the total tests and the passed tests together with some pretty prints.$In main I initialize a bunch of dyn_str variables that I'll reuse for different tests. After each section I clean up with ds_free to avoid leaks.
+      ID: 18380038046345990876
+    - content: At the top I add a VALIDATE macro that wraps the actual checks. It increments the counters and calls a small helper to print PASSED or FAILED, $so we get nice readable output for each test.
+      ID: 5105968510522392018
+    - content: then I add some simple helper functions for printing test results, printing a section header, $and the callback function I need for testing ds_iterate_lines that just increments a counter when called.
+      ID: 3485089222688039221
+    - content: ....Each block tests a specific feature group: initialization, append, search, transformation, and so on. $Most tests are one-liners using the VALIDATE macro, for example checking that ds_init sets the right magic number and capacity, $or that ds_clear resets length to zero. For functions that return a value I sometimes capture it first and then check several conditions at once, $like verifying ds_from_c_str copied the data and set the right length.
+      ID: 9941793307595413241
+    - content: File loading gets its own mini setup: I create a small test file, read it into a dyn_str using ds_from_file, and then immediately remove the file to keep the workspace clean.
+      ID: 8750837271959887766
+    - content: For more complex APIs, like appending formatted text or removing and inserting ranges, $the tests build up a string step by step and compare the intermediate result to the expected one. $This way every piece of behavior is verified in isolation.
+      ID: 5564203546969357455
+    - content: I test the search functions on a simple fixed sentance.$And the substring functions I test with every programmers first words, so I can check positions exactly. $Transformation functions are equaly simple and easy.$and trim functions are exercised with extra whitespace.
+      ID: 13618292987543444777
+    - content: The replacement tests demonstrate the three replacement APIs back-to-back.
+      ID: 3653076537369496537
+    - content: Conversion tests check that parsing into integers or doubles returns correct values.
+      ID: 11963546392121526438
+    - content: Finally the utility tests cover prefix/suffix detection, character access, and line iteration. $For ds_iterate_lines I use the callback I defined at the top.$The ds_ensure test verifies that capacity actually grows when you ask for more space.
+      ID: 6943294065904460946
+    - content: When all tests are done the program prints a nice summary showing total, passed and failed. $If everything works you get a green "All tests passed" message.
+      ID: 2003024156759268899
+  - title: End
+    collapsed: false
+    input_fields:
+    - content: Finally, let me show how this dyn_str plugs into an actual YAML serializer. Just a few short examples to show usage patterns and why the API makes this easy.
+      ID: 2613770451289340788
+    - content: And that wraps up our dynamic string library. $We've gone from designing and implementing each function to running a comprehensive test suite, verifying that every feature works as expected. $This gives us a robust, flexible foundation for string handling in C, one that's safer and far easier to use than raw character arrays. $With the tests in place, extending or refactoring the library later will be much simpler and far less risky. 
+      ID: 2791007392629075436
